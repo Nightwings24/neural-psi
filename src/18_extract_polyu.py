@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "data")
-CF = "/mnt/SharedData/Cross_Fingerprint_Images_Database"
+CF = os.environ.get("POLYU_DIR", "/mnt/SharedData/Cross_Fingerprint_Images_Database")
 
 
 def load_gray(path, size):

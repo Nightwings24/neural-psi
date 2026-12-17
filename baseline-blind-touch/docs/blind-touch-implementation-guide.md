@@ -9,11 +9,6 @@
 
 ## Before You Start
 
-### Claude model recommendation
-- **Day-to-day work:** Claude Sonnet 4.6 (what you're using now) - fast, great for writing Dockerfiles, debugging Python, adapting notebooks
-- **Hard build failures:** Switch to Claude Opus 4.6 with extended thinking enabled when you hit SEAL-Python compilation errors or TensorFlow version conflicts
-- **Effort level:** Use normal mode for setup steps; enable extended thinking explicitly when debugging cryptographic library build failures
-
 ### What you're building
 The original paper uses 5 servers (1 client + 1 main server + 3 cluster servers) with NAS storage for ciphertext transfer.  
 For this local demo you'll use **2 Docker containers** on a single machine:

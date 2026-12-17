@@ -3,6 +3,7 @@ torch>=2.0
 numpy>=1.24
 scipy>=1.10          # stats (bootstrap CIs, Poisson intervals) in the eval scripts
 pillow>=9.0
+matplotlib>=3.7   # figures (src/11-13, src/39)
 
 # Demo
 streamlit>=1.30

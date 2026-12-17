@@ -1,3 +1,8 @@
+# ---- Upstream Blind-Touch code (no licence; fetched by baseline-blind-touch/fetch-upstream.sh) ----
+baseline-blind-touch/client/
+baseline-blind-touch/server/
+baseline-blind-touch/training/
+
 # ---- Datasets (download separately; see README) ----
 dataset/
 demo/data/
@@ -22,6 +27,8 @@ src/data/feature_model_fvc*.pt
 src/data/qat_head_*.pt
 # conv-feature cache, train pairs, learned codes, public maps
 src/data/qat_*.npz
+# ...except the held-out feature-head codes behind the README figure (300 KB)
+!src/data/qat_codes_feat_final.npz
 # PolyU image arrays (~300 MB each) and ids
 src/data/polyu_*.npy
 src/data/head_w1_224_d*.npy
@@ -75,8 +82,9 @@ logs/
 .vscode/
 .idea/
 
-# ---- LaTeX build products (the submission/ PDFs are committed deliberately) ----
+# ---- LaTeX build products (only the camera-ready paper/paper.pdf is committed) ----
 paper/*.pdf
+!paper/paper.pdf
 paper/*.bbl
 paper/*.blg
 

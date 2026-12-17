@@ -24,7 +24,16 @@ For the conceptual walkthrough, see [`architecture.md`](architecture.md) and [`h
 
 ---
 
-## STEP 0 - Build the base image
+## STEP 0a - Fetch the upstream code
+
+The upstream Blind-Touch repository has no licence, so its code is not stored here. Fetch it
+at the tested commit and apply our deployment patch:
+
+```bash
+./fetch-upstream.sh     # -> client/, server/, training/ (git-ignored)
+```
+
+## STEP 0b - Build the base image
 
 The three service images are built `FROM blindtouch-base:latest`, so build the base first
 (cached layers make re-runs fast):
