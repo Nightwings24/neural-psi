@@ -37,7 +37,7 @@ from quantizer import NeuralPSIQuantizer, QuantizerConfig
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 RESULTS = os.path.abspath(os.path.join(HERE, "..", "docs", "results"))
-FIGS = os.path.abspath(os.path.join(HERE, "..", "paper", "figures"))
+FIGS = os.path.abspath(os.path.join(HERE, "..", "docs", "figures"))
 D = 128
 
 

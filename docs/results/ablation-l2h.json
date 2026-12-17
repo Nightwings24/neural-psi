@@ -1,0 +1,59 @@
+{
+  "test_identities": 1200,
+  "code_bits": 128,
+  "note": "All arms binarise the SAME 25,088-D conv features at 128 bits on the same identity-disjoint SOCOFing test set. Only 'ours' targets the FLPSI communication objective; ITQ/ortho/pca-sign are standard/training-free.",
+  "arms": {
+    "ours_featurehead": {
+      "name": "ours",
+      "eer": 0.0017295663052543787,
+      "ci95": [
+        0.0005721557847159978,
+        0.002675692561154858
+      ],
+      "imp_mean": 64.0854760911871,
+      "imp_sd": 6.718271163546274,
+      "h0": 0,
+      "n_imp": 1438800,
+      "m_eff": 90.74963567223726
+    },
+    "itq": {
+      "name": "ITQ",
+      "eer": 0.009386641645815957,
+      "ci95": [
+        0.007462821090398499,
+        0.011501671936435582
+      ],
+      "imp_mean": 64.229819293856,
+      "imp_sd": 15.991636571999594,
+      "h0": 0,
+      "n_imp": 1438800,
+      "m_eff": 16.016739980196338
+    },
+    "ortho_thermo": {
+      "name": "ortho",
+      "eer": 0.016622185154295248,
+      "ci95": [
+        0.014058705410286003,
+        0.020460053690451615
+      ],
+      "imp_mean": 64.0336530442035,
+      "imp_sd": 13.24166600015079,
+      "h0": 0,
+      "n_imp": 1438800,
+      "m_eff": 23.36009955865084
+    },
+    "pca128_sign": {
+      "name": "pca-sign",
+      "eer": 0.000636294134000556,
+      "ci95": [
+        0.0005463706896613104,
+        0.001332116626191085
+      ],
+      "imp_mean": 64.13740547678621,
+      "imp_sd": 5.643509122391445,
+      "h0": 0,
+      "n_imp": 1438800,
+      "m_eff": 128.60607536272136
+    }
+  }
+}

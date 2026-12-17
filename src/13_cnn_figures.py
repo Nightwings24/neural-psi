@@ -23,7 +23,7 @@ from model import FeatureModel
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
-FIGS = os.path.abspath(os.path.join(HERE, "..", "paper", "figures"))
+FIGS = os.path.abspath(os.path.join(HERE, "..", "docs", "figures"))
 
 
 def main():

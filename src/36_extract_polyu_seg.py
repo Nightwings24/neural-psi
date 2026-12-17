@@ -12,7 +12,8 @@ import numpy as np
 import cv2
 
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "data")
-CF = "/mnt/SharedData/Cross_Fingerprint_Images_Database/processed_contactless_2d_fingerprint_images"
+CF = os.path.join(os.environ.get("POLYU_DIR", "/mnt/SharedData/Cross_Fingerprint_Images_Database"),
+                  "processed_contactless_2d_fingerprint_images")
 
 
 def preprocess(gray, size):

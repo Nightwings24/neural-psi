@@ -1,7 +1,7 @@
 # What the 128-bit code actually contains
 
 Reproduce with `python 12_code_analysis.py`. Raw output: `code-analysis.json`; figure:
-`paper/figures/bit-dependence.pdf`.
+`docs/figures/bit-dependence.pdf`.
 
 `operating-point.md` shows the impostor Hamming distribution has 3.6× the standard deviation
 the FLPSI error analysis assumes, and that this alone breaks the published parameters. This
