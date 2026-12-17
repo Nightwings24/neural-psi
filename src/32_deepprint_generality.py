@@ -19,8 +19,8 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__)); DATA = os.path.join(HERE, "data")
 OUT = os.path.normpath(os.path.join(HERE, "..", "docs", "results"))
-FLX = "/tmp/claude-1000/-home-nightwings-neural-psi/74d72758-4a8c-40b0-807e-eac648ecb2b7/scratchpad/flx_repo"
-FVC = "/mnt/SharedData/fvc/fvc2002/FVC2002/Dbs"; Dc = 128
+FLX = os.environ.get("FLX_REPO", os.path.join(HERE, "..", "flx_repo"))  # DeepPrint (flx) checkout
+FVC = os.environ.get("FVC2002_DIR", "/mnt/SharedData/fvc/fvc2002/FVC2002/Dbs"); Dc = 128
 sys.path.insert(0, FLX)
 _p = import_module("30_polyu_featurehead"); code_eer_ci, eer = _p.code_eer_ci, _p.eer
 _q = import_module("23_qat_head"); orthothermo_params, QATHead = _q.orthothermo_params, _q.QATHead

@@ -1,5 +1,8 @@
 # Neural-PSI improvement findings (autonomous run, 2026-09-02)
 
+> **Note:** this is a working record. Some figures here were corrected for the camera-ready paper
+> (−45% → −36% communication, 1,550× → 1,522×, fusion FRR). See [ERRATA.md](ERRATA.md).
+
 All numbers measured this session on held-out SOCOFing (1,200 identities) unless noted.
 Provenance: `[MEASURED: <script> @ f855367]`. Datasets on `/mnt/SharedData/`.
 
@@ -155,8 +158,7 @@ The repo reported the collision floor two ways; both are correct under different
 `[MEASURED: in-session over src/data/sb_codes_224.npz @ f855367]`: the operational 1:N floor
 (probe×gallery, off-diagonal) is **2 / 1,438,800 = 1.39e-6, Poisson 95% CI [1.68e-7, 5.02e-6]**;
 `operating-point.md`'s 8 / 2,877,600 = 2.78e-6 additionally counts enrol-vs-enrol pairs (not
-queries). Adopt the probe×gallery definition as canonical. (Details in
-`docs/research-plan-space2026.md` §6 MF-1.)
+queries). Adopt the probe×gallery definition as canonical.
 
 ## 7. Quantization-aware code - round 2 (the big dual win)
 

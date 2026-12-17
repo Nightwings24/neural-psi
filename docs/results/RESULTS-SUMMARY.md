@@ -1,5 +1,8 @@
 # Neural-PSI - results at a glance (one-page summary)
 
+> **Note:** this is a working record. Some figures here were corrected for the camera-ready paper
+> (−45% → −36% communication, 1,550× → 1,522×, fusion FRR). See [ERRATA.md](ERRATA.md).
+
 Companion to `improvement-findings.md`. Pipeline:
 `fingerprint → CNN → embedding → binariser → 128-bit code → Fuzzy-Labelled PSI → accept/reject`.
 Two improvement iterations, **same 128-bit FLPSI backend throughout**. All EER on held-out

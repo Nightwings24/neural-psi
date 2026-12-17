@@ -19,7 +19,7 @@ from model import SiameseModel
 
 HERE = os.path.dirname(os.path.abspath(__file__)); DATA = os.path.join(HERE, "data")
 OUT = os.path.normpath(os.path.join(HERE, "..", "docs", "results")); IMG, Dc = 224, 128
-FVC = "/mnt/SharedData/fvc/fvc2002/FVC2002/Dbs"; DBS = ["Db1_a", "Db2_a", "Db3_a", "Db4_a"]
+FVC = os.environ.get("FVC2002_DIR", "/mnt/SharedData/fvc/fvc2002/FVC2002/Dbs"); DBS = ["Db1_a", "Db2_a", "Db3_a", "Db4_a"]
 _p = import_module("30_polyu_featurehead"); code_eer_ci, eer = _p.code_eer_ci, _p.eer
 _q = import_module("23_qat_head"); orthothermo_params, QATHead = _q.orthothermo_params, _q.QATHead
 _d = import_module("25_qat_downstream")
