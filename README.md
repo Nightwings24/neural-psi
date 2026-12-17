@@ -1,175 +1,166 @@
-# Neural-PSI
+# Distribution-Matched Codes for Fuzzy-PSI Fingerprint Authentication
 
-**Privacy-preserving fingerprint authentication that replaces homomorphic encryption with
-Fuzzy-Labelled Private Set Intersection.**
+[![Paper](https://img.shields.io/badge/paper-SPACE%202026-1f6feb)](paper/paper.pdf)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](requirements.txt)
 
-A three-month internship project at QNu Labs by Rineet Pandey, Ayan Shil and Prabhudutta Prusti,
-supervised by Dr. Amit Kumar Chauhan, Ayan Chattopadhyay and Dr. Rohitkumar R. Upadhyay.
+Code, data and results for our SPACE 2026 paper. **Read the paper:** [`paper/paper.pdf`](paper/paper.pdf)
 
+This repository builds privacy-preserving fingerprint authentication without homomorphic encryption.
+The client turns a fingerprint into a 128-bit code. The server holds one 16-byte code per enrolled
+finger. **Fuzzy-labelled private set intersection (FLPSI)** then gives the client the matched
+record's label, or a reject. The server sees no fingerprint, no embedding and no code.
+
+```mermaid
+flowchart LR
+  subgraph Client device
+    F[Fingerprint image] --> C[Siamese CNN<br/>plaintext]
+    C --> H[Binariser<br/>feature head]
+    H --> X[128-bit code]
+  end
+  subgraph Server
+    DB[(N enrolled codes<br/>16 B each + label)]
+  end
+  X <-->|"FLPSI: mOPRF, vector ring-OLE,<br/>Shamir-shared labels"| DB
+  X --> R([Client learns the matched<br/>label, or reject])
 ```
-fingerprint image ──CNN──► features ──learned binariser──► b ∈ {0,1}¹²⁸ ──FLPSI──► label or reject
-                  (client, plaintext)                       (16 bytes)      (server never sees the code)
-```
 
-> ### 🔎 Latest results - two improvement iterations
-> Since the initial Super-Bit design, two rounds of work on the binariser cut same-sensor EER
-> from **1.89% → 0.17%** (~11×, on SOCOFing) and communication by **45%**, on the same 128-bit
-> backend. **Start here:**
-> - **[docs/results/RESULTS-SUMMARY.md](docs/results/RESULTS-SUMMARY.md)** - one-page overview (both iterations, headline table, Blind-Touch comparison).
-> - **[docs/results/improvement-findings.md](docs/results/improvement-findings.md)** - full technical record.
-> - **[docs/paper/architecture.html](docs/paper/architecture.html)** - end-to-end architecture diagram (open in a browser).
-> - **[docs/results/future-directions.md](docs/results/future-directions.md)** - what to try next.
+## Main result: the binariser sets the cost
 
-## The idea
+FLPSI matches codes under Hamming distance. Both its false-accept rate and its online communication
+depend on one quantity: how impostor Hamming distances are distributed. The usual parameter
+analysis assumes they follow Binomial(128, ½), with σ = 5.66.
 
-Blind-Touch (Choi, Woo & Kim, AAAI 2024) matches fingerprints under CKKS homomorphic encryption.
-Its accuracy comes from the CNN feature extractor, **not** from the encryption - so the matching
-layer can be replaced. Fuzzy-Labelled PSI already solves approximate matching efficiently, but it
-speaks **binary strings under Hamming distance** while a CNN emits **floating-point vectors**.
+The Super-Bit hashing used by earlier FLPSI work has the assumed mean of 64, but its
+**σ is 20.11, 3.6× wider**. The analysis therefore understates the per-record false-accept rate
+**1,522-fold**. We prove that, for independently drawn codes of mean d/2, this excess variance is
+exactly a sum of squared inter-bit correlations. Balanced, decorrelated bits are therefore the
+design objective for any sub-sample/threshold fuzzy-PSI matcher.
 
-The bridge between them - the CNN's continuous embedding and the binary code FLPSI consumes - is
-this project's main technical contribution: **the binariser is the weak link, and it can be
-co-designed with the private-matching layer.** The FLPSI accept rule is a function of the code's
-impostor-Hamming distribution, so one better code lowers both error and communication at once.
-We started from a training-free Super-Bit quantiser, then improved the binariser twice:
-
-- **Round 1 - metric-aware ortho-thermometer** (training-free). Super-Bit preserved *cosine*
-  distance, but the embedding is ~3.2x more discriminative under *Euclidean*. An orthonormal
-  projection + magnitude-threshold code preserves the right geometry: EER 1.89% -> 0.87%.
-- **Round 2 - quantization-aware feature-head** (learned). A 128-bit code trained on the CNN's
-  richer conv features to be balanced and decorrelated, driving the impostor code toward the
-  uniform ideal the FLPSI analysis assumes: EER 0.87% -> 0.17% and 45% less communication.
+![Impostor Hamming distributions: Super-Bit vs feature head vs Binomial ideal](docs/figures/impostor-distributions.png)
 
 ## Results
 
-**Same-sensor EER on SOCOFing (held-out, identity-bootstrap 95% CI) across two improvement
-iterations - same 128-bit FLPSI backend throughout:**
+These are SOCOFing same-sensor results on held-out identities. Every code is 128 bits and every
+row uses the same FLPSI backend. The EER intervals are identity-bootstrap 95% CIs (paper,
+Section 7).
 
-| Binariser | EER (Altered-Easy) | impostor σ (ideal 5.66) |
+| Binariser | EER, Altered-Easy | EER, Altered-Hard | Impostor σ (ideal 5.66) | Effective bits |
+|---|---|---|---|---|
+| Super-Bit LSH (prior FLPSI work) | 1.89% [1.57, 2.22] | 7.04% | 20.11 | 10 |
+| R1: metric-aware ortho-thermometer (training-free) | 0.87% [0.62, 0.99] | 4.10% | 14.60 | 18 |
+| **R2: quantisation-aware feature head (learned)** | **0.17% [0.06, 0.26]** | **2.18%** | **6.72** | **90.7** |
+
+- **Less communication.** At matched per-record targets, the feature head needs **36% less online
+  communication** than R1's cheapest feasible point: 3711 KB down to 2377 KB at N = 5,000.
+- **Checked on the real protocol.** We ran the codes through the actual cryptographic binary. The
+  measured per-record FAR (0.80% at 97.0% TAR) is within sampling error of the closed-form
+  prediction.
+- **Ablation.** ITQ, a standard quantisation-error objective, gets the same input features but
+  reaches only σ = 15.99 and 0.94% EER. So the gain comes from the objective, not from richer input.
+  A training-free PCA-128 sign code also meets the objective (σ = 5.64, 0.064% EER on SOCOFing). On
+  PolyU, the trained head leads
+  ([`docs/results/ablation-l2h.md`](docs/results/ablation-l2h.md)).
+- **Only Super-Bit collides.** Super-Bit has 2 impostor pairs at Hamming distance 0, out of
+  1,438,800. The feature head has none.
+- **Other corpora.** On PolyU and FVC2002 the σ reduction persists. The accuracy gain depends on
+  the corpus.
+
+### Compared with Blind-Touch (homomorphic encryption)
+
+| | Blind-Touch (CKKS) | This work (FLPSI) |
 |---|---|---|
-| Super-Bit LSH *(initial)* | 1.89% [1.57, 2.22] | 20.1 |
-| Round 1 - metric-aware ortho-thermometer | 0.87% [0.62, 0.99] | 14.6 |
-| **Round 2 - quantization-aware feature-head** | **0.17% [0.06, 0.26]** | **6.72** |
+| SOCOFing EER | 0.7% (their protocol) | **0.17%** (our split) |
+| Deployment | client + main server + 3 cluster servers | **client + 1 server** |
+| Template per user | ≈1.67 KB | **16 B** |
+| Server-held evaluation key | 117 MB Galois key | **none** |
+| Online communication, N = 5,000 | **856 KB** query + ≈0.26 MB result | 2377 KB (+ ≈3.9 MB offline garbled circuits) |
+| Online latency, N = 5,000 | **0.65 s** on 4 servers | 4.0 s, single thread, 1 host |
+| Client learns | a match score | the matched label and its collision sets |
 
-The Round-2 code also cuts **communication by 45%** at a matched operating point (validated
-end-to-end through the real crypto binary) and holds its advantage across the Altered
-Easy/Medium/Hard ladder. Full numbers + generality tests (PolyU, FVC2002):
-**[docs/results/RESULTS-SUMMARY.md](docs/results/RESULTS-SUMMARY.md)**.
+Blind-Touch still wins on communication and latency at this scale.
 
-### vs Blind-Touch (the HE baseline we build on)
+**Scope.** We assume a semi-honest adversary. The stored code is a bearer credential at rest, so a
+server breach allows impersonation. Section 6 of the paper covers this case, the explicit leakage,
+and an ISO/IEC 24745 assessment. SOCOFing probes are synthetic alterations of the enrolment
+capture, which makes it an easy corpus.
 
-| | Blind-Touch (HE/CKKS, 3-server) | Neural-PSI (FLPSI, 2-party) |
-|---|---|---|
-| SOCOFing EER | 0.7% | **0.17%** |
-| Template per user | 1.67 KB | **16 B** |
-| Evaluation (Galois) key | 117 MB | **none** |
-| Per-query communication (N = 5,000) | **856 KB** | 2.38 MB *(was 7.77 MB)* |
-| Output | match score | **record label only** |
+## Quick start
 
-We win on accuracy and protocol simplicity (no homomorphic-encryption cluster); compressed CKKS
-still beats us on raw communication - the −45% narrows, not erases, that gap. All figures cross-
-checked against the **real** cryptographic binary, not just simulation.
+```bash
+git clone https://github.com/Nightwings24/neural-psi.git && cd neural-psi
+python3 -m venv .venv && source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # the CPU build is enough
+pip install -r requirements.txt
 
-### The diagnosis that drove the improvements
+cd src
+python 39_readme_figure.py   # impostor σ 20.11 -> 6.72; draws the figure above
+python 22_fragile_bits.py    # effective bits of the 128-bit code
+python 21_bridge_ci.py       # EER 1.89% -> 0.87% with bootstrap CIs
+```
 
-The gains trace to one measurement: a 128-bit code built from a 16-dimensional embedding uses
-only **~14-18 of its bits**. Impostor codes are far from the uniform ideal the FLPSI error
-analysis assumes - mean *exactly* 64.0 (invisible to any first-moment check) but σ = 20.1 vs the
-Binomial(128, ½) ideal of 5.66, and a few distinct fingers even produce identical codes.
-**Round 1** fixed the *distance metric* the code preserves (Euclidean, not cosine); **Round 2**
-rebuilt the code from the CNN's richer features to be balanced and decorrelated, pushing σ to
-**6.72** and closing most of the accuracy/communication gap at once. Full analysis:
-[docs/results/improvement-findings.md](docs/results/improvement-findings.md).
+These three scripts run in under a minute on the cached codes and embeddings committed in
+`src/data/`. They need no dataset.
 
-> **Scope.** All accuracy figures are on SOCOFing - an intentionally easy, single-dataset
-> protocol whose probes are synthetic alterations of the same capture - under a **semi-honest**
-> adversary model. Generality tests on PolyU and FVC2002 show the communication/code-quality
-> gain is universal, while the large accuracy gain needs a high-fidelity corpus; cross-corpus
-> transfer is a known-hard wall. See [docs/results/](docs/results/).
+**Full reproduction.** Download [SOCOFing](https://www.kaggle.com/datasets/ruizgara/socofing) into
+`dataset/SOCOFing/`. Then run the numbered scripts in [`src/`](src/README.md), in order:
+
+| Stage | Scripts |
+|---|---|
+| Train the CNN | `01b_extract_dir.py --img 224`, `train_gpu_224.py` |
+| Super-Bit baseline | `07_superbit_eer.py`, `11_operating_point.py`, `12_code_analysis.py` |
+| R1 ortho-thermometer | `14` to `17`, `21`, `22` |
+| R2 feature head | `28_qat_featurehead.py`, then `25`, `26`, `29`, `37` |
+| Generality (PolyU, FVC2002) | `18` to `20`, `30` to `36`, `38` |
+
+Real-cryptography runs (`09`, `15`, `27`) need the `fingerprint` binary. To build it, see
+[`crypto/README.md`](crypto/README.md).
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| [`src/`](src/) | The pipeline. Library modules (`model.py`, `quantizer.py`, `flpsi_match.py`), the original experiment scripts `01`-`13`, and the two improvement iterations in `14`-`32` (dim sweep, metric-aware bridge, fusion, fragile-bit diagnostic, quantization-aware feature-head, operating-point/comms, generality on PolyU/FVC/DeepPrint). |
-| [`crypto/`](crypto/) | Our additions to the flash-psi protocol: a patch and the `fingerprint` binary that runs real FLPSI on real codes. Upstream is **not** vendored. |
-| [`demo/`](demo/) | Interactive Streamlit walkthrough of the whole pipeline, running the real model and (optionally) the real cryptography. |
-| [`docs/`](docs/) | Explanations and measured results. |
-| [`paper/`](paper/) | LaTeX sources: the LNCS paper, the technical report, the slide deck, the pipeline walkthrough and the presentation script. |
-| [`submission/`](submission/) | **Built PDFs of every deliverable, with [`MANIFEST.md`](submission/MANIFEST.md).** |
-| [`baseline-blind-touch/`](baseline-blind-touch/) | Our reproduction of the Blind-Touch HE baseline (Docker, notebooks, docs). |
+| [`paper/`](paper/) | Camera-ready LaTeX source and PDF |
+| [`src/`](src/README.md) | Library modules (`model.py`, `quantizer.py`, `flpsi_match.py`) and the numbered experiments `01`-`39` |
+| [`docs/results/`](docs/results/) | Every measured number as JSON/Markdown, written by the scripts. Start with [`RESULTS-SUMMARY.md`](docs/results/RESULTS-SUMMARY.md) |
+| [`docs/`](docs/) | Explainers: [quantisation bridge](docs/quantization-bridge.md), [CNN](docs/cnn-explainer.md), [validation](docs/validation-and-evaluation.md), [architecture diagram](docs/architecture.html) |
+| [`crypto/`](crypto/) | Patch and driver for the [flash-psi](https://github.com/kc1212/flash-psi) FLPSI implementation (upstream not vendored) |
+| [`demo/`](demo/) | Streamlit walkthrough of the whole pipeline on the real trained model (Super-Bit code) |
+| [`baseline-blind-touch/`](baseline-blind-touch/) | Docker reproduction of the Blind-Touch HE baseline |
 
-## Getting started
+## Citation
 
-```bash
-git clone https://github.com/Nightwings24/neural-psi.git
-cd neural-psi
-
-python3 -m venv .venv && source .venv/bin/activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu   # CPU build is enough
-pip install -r requirements.txt
+```bibtex
+@inproceedings{chattopadhyay2026distribution,
+  title     = {Distribution-Matched Codes for Fuzzy-{PSI} Fingerprint Authentication},
+  author    = {Chattopadhyay, Ayan and Chauhan, Amit Kumar and Prusti, Prabhudutta and Upadhyay, Rohitkumar R.},
+  booktitle = {Security, Privacy, and Applied Cryptographic Engineering (SPACE 2026)},
+  series    = {Lecture Notes in Computer Science},
+  publisher = {Springer},
+  year      = {2026},
+  note      = {To appear}
+}
 ```
 
-**The dataset and trained weights are not in the repository** (size and licensing). To reproduce:
+## Authors
 
-1. Download **SOCOFing** (Shehu et al., 2018) and place it at `dataset/SOCOFing/`.
-2. Extract the arrays and train:
-   ```bash
-   python src/01b_extract_dir.py --img 224     # -> src/data/x_real_224.npy, ...
-   python src/train_gpu_224.py                 # -> src/data/feature_model_224.pt
-   ```
-3. Reproduce the accuracy ladder:
-   ```bash
-   python src/07_superbit_eer.py --img 224 --ckpt feature_model_224.pt
-   ```
-4. Reproduce the improvements. The diagnostic and Round-1 scripts run on the **committed** cached
-   embeddings (`src/data/dim_ablation_emb_224.npz`), so they work without re-extracting SOCOFing;
-   the Round-2 feature-head extracts CNN features from the raw images, so it needs step 1+2 done.
-   ```bash
-   python src/22_fragile_bits.py                         # diagnosis: effective bits, impostor σ
-   python src/21_bridge_ci.py                            # Round-1 ortho-thermometer EER + CI
-   python src/28_qat_featurehead.py --tag repro          # Round-2 feature-head (needs raw images)
-   python src/29_qat_ladder.py --map data/qat_head_repro_map.npz --tag repro   # Easy/Med/Hard
-   python src/25_qat_downstream.py --codes data/qat_codes_repro.npz --tag repro # comms vs baseline
-   ```
-   Generality scripts `30`-`32` need the PolyU / FVC2002 corpora and (for `32`) the DeepPrint
-   weights - see [`docs/results/future-directions.md`](docs/results/future-directions.md).
+- **Ayan Chattopadhyay** and **Amit Kumar Chauhan**: QNu Labs, Bengaluru, India
+- **Prabhudutta Prusti**: Indian Institute of Technology Patna, India
+- **Rohitkumar R. Upadhyay** (corresponding author): Univ Rennes, Inria, CNRS, IRISA, France
 
-For the real-cryptography measurements, build the protocol binary first - see
-[`crypto/README.md`](crypto/README.md).
-
-### Run the demo
-
-```bash
-cd demo && streamlit run app.py     # http://localhost:8501
-```
-
-Requires `src/data/feature_model_224.pt`. Full instructions in [`demo/README.md`](demo/README.md).
-
-## Documentation
-
-**Start here:** [`docs/quantization-bridge.md`](docs/quantization-bridge.md) - the core contribution,
-explained end to end.
-
-| Document | What it covers |
-|---|---|
-| [cnn-explainer.md](docs/cnn-explainer.md) | The feature extractor from scratch, for a non-specialist audience |
-| [quantization-bridge.md](docs/quantization-bridge.md) | Why binarisation is needed, methods evaluated, the Super-Bit pipeline |
-| [validation-and-evaluation.md](docs/validation-and-evaluation.md) | Real-crypto validation, efficiency, and the dimension ablation |
-| [results/accuracy-eer.md](docs/results/accuracy-eer.md) | The EER ladder and the retraining that produced it |
-| [results/operating-point-and-fusion.md](docs/results/operating-point-and-fusion.md) | Tuning `(w, t, T)`, and multi-finger fusion |
-| [results/real-crypto-validation.md](docs/results/real-crypto-validation.md) | Real protocol vs the closed-form model |
-| [results/efficiency.md](docs/results/efficiency.md) | Communication, latency, storage |
-| [results/dimension-ablation.md](docs/results/dimension-ablation.md) | Why 128 bits |
+**Contributors:** Rineet Pandey and Ayan Shil worked on the original QNu Labs internship project
+that this work grew from.
 
 ## Built on
 
-- **Blind-Touch** - Choi, Woo & Kim, *AAAI 2024*. The CNN architecture and the HE baseline.
-- **Fuzzy-Labelled PSI** - Uzun et al., *USENIX Security 2021* (definition); Bui & Cong,
-  *CANS 2025* (the Vector Ring-OLE construction and the implementation we use).
-- **Super-Bit LSH** - Ji, Li, Yan, Zhang & Tian, *NIPS 2012*.
-- **SOCOFing** - Shehu et al., 2018.
+- **Blind-Touch**: Choi, Woo and Kim, AAAI 2024. The CNN architecture and the HE baseline.
+- **Fuzzy-labelled PSI**: Uzun et al., USENIX Security 2021 (definition); Bui and Cong, CANS 2025
+  (the vector ring-OLE construction and the flash-psi implementation we use).
+- **Super-Bit LSH**: Ji et al., NIPS 2012.
+- **SOCOFing**: Shehu et al., 2018. **PolyU** contactless-to-contact: Lin and Kumar, IEEE TIP 2018.
+  **FVC2002**: Maio et al.
 
-## Licence
+## License
 
-MIT - see [LICENSE](LICENSE). Third-party components keep their own terms.
+The code is under the MIT license (see [LICENSE](LICENSE)). The datasets, the trained weights
+derived from them, and third-party components keep their own terms.

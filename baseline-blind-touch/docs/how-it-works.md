@@ -220,4 +220,4 @@ shared disk* → `docs/` + `report/` *explain and record what happened*.
 | `report/assets/ev_*.txt` | Captured console evidence (training / servers / auth) embedded in the report. |
 
 > Run logs from the reproduction (`*.log`) and the trained models / keys / ciphertexts are
-> **not** committed - they live in the Docker volume or are git-ignored. See [`.gitignore`](../.gitignore).
+> **not** committed - they live in the Docker volume or are git-ignored. See [`.gitignore`](../../.gitignore).

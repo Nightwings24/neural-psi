@@ -1,0 +1,912 @@
+diff --git a/client/Blind-Touch-Auth.ipynb b/client/Blind-Touch-Auth.ipynb
+new file mode 100644
+index 0000000..55267f5
+--- /dev/null
++++ b/client/Blind-Touch-Auth.ipynb
+@@ -0,0 +1,257 @@
++{
++ "cells": [
++  {
++   "cell_type": "markdown",
++   "id": "17575192",
++   "metadata": {},
++   "source": [
++    "# 0. Setup\n",
++    "\n",
++    "Load the modules"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "b32bdb88",
++   "metadata": {
++    "scrolled": true
++   },
++   "outputs": [],
++   "source": [
++    "from seal import *\n",
++    "\n",
++    "import numpy as np\n",
++    "import matplotlib.pyplot as plt\n",
++    "import keras\n",
++    "from keras import layers\n",
++    "from keras.models import Model\n",
++    "from sklearn.utils import shuffle\n",
++    "from sklearn.model_selection import train_test_split\n",
++    "from imgaug import augmenters as iaa\n",
++    "import tensorflow as tf\n",
++    "import random\n",
++    "from sklearn import svm\n",
++    "import requests\n",
++    "import tensorflow\n",
++    "from keras.models import Sequential\n",
++    "import warnings\n",
++    "from sklearn.preprocessing import normalize\n",
++    "warnings.filterwarnings(action='ignore')\n",
++    "\n",
++    "%matplotlib inline"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "b0b3c62b",
++   "metadata": {},
++   "source": [
++    "# 1. Key Generation\n",
++    "- Define the key path\n",
++    "- If there is no generated key pair, use this code to generate key set."
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "c47d591c",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "PK_PATH = '/workspace/shared_data/keys/public.key'\n",
++    "SK_PATH = '/workspace/shared_data/keys/secret.key'  # client-only in a real deployment\n",
++    "GK_PATH = '/workspace/shared_data/keys/galois.key'\n",
++    "RL_PATH = '/workspace/shared_data/keys/relin.key'"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "3a9ec980",
++   "metadata": {},
++   "source": [
++    "# 2. CKKS scheme's parameter setting (In the SEAL-Python)"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "954e0cc6",
++   "metadata": {},
++   "outputs": [],
++   "source": "parms = EncryptionParameters(scheme_type.ckks)\npoly_modulus_degree = 16384\nparms.set_poly_modulus_degree(poly_modulus_degree)\nparms.set_coeff_modulus(CoeffModulus.Create(\n        poly_modulus_degree, [60, 40, 40, 40, 60]))\nscale = 2.0**40\ncontext = SEALContext(parms)\nckks_encoder = CKKSEncoder(context)\nslot_count = ckks_encoder.slot_count()\nprint(f'Number of slots: {slot_count}')\n\n# --- AUTH: LOAD the enrolled keys. Do NOT regenerate - the query ciphertext must\n#     be encrypted under the SAME public key as the enrolled ctxt1 / the server's\n#     galois+relin keys, or the HE result decrypts to garbage. ---\npublic_key = PublicKey(); public_key.load(context, PK_PATH)\nsecret_key = SecretKey(); secret_key.load(context, SK_PATH)\ngalois_key = GaloisKeys(); galois_key.load(context, GK_PATH)\nrelin_keys = RelinKeys(); relin_keys.load(context, RL_PATH)\nprint('Keys loaded from /workspace/shared_data/keys')\n\nencryptor = Encryptor(context, public_key)\nevaluator = Evaluator(context)\ndecryptor = Decryptor(context, secret_key)"
++  },
++  {
++   "cell_type": "markdown",
++   "id": "29800846",
++   "metadata": {},
++   "source": [
++    "# 3. Load dataset\n",
++    "- Load the test dataset which is saved in the training"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "ca688072",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "TESTSET_PATH = '/workspace/shared_data/data/test_data.npy'\n",
++    "test_data = np.load(TESTSET_PATH, allow_pickle=True)\n",
++    "test_data.shape"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "bb40602a",
++   "metadata": {},
++   "source": [
++    "# 4. Load models\n",
++    "\n",
++    "- Load the models which are saved in the training"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "5123eb53",
++   "metadata": {
++    "scrolled": true
++   },
++   "outputs": [],
++   "source": [
++    "from keras import backend as K\n",
++    "def recall_m(y_true, y_pred):\n",
++    "    true_positives = K.sum(K.round(K.clip(y_true * y_pred, 0, 1)))\n",
++    "    possible_positives = K.sum(K.round(K.clip(y_true, 0, 1)))\n",
++    "    recall = true_positives / (possible_positives + K.epsilon())\n",
++    "    return recall\n",
++    "\n",
++    "def precision_m(y_true, y_pred):\n",
++    "    true_positives = K.sum(K.round(K.clip(y_true * y_pred, 0, 1)))\n",
++    "    predicted_positives = K.sum(K.round(K.clip(y_pred, 0, 1)))\n",
++    "    precision = true_positives / (predicted_positives + K.epsilon())\n",
++    "    return precision\n",
++    "\n",
++    "def f1_m(y_true, y_pred):\n",
++    "    precision = precision_m(y_true, y_pred)\n",
++    "    recall = recall_m(y_true, y_pred)\n",
++    "    return 2*((precision*recall)/(precision+recall+K.epsilon()))\n",
++    "\n",
++    "swish = tensorflow.keras.activations.swish\n",
++    "\n",
++    "custom_objects={\"f1_m\": f1_m, \"precision_m\":precision_m, \"recall_m\":recall_m}\n",
++    "\n",
++    "def sigmoid(x):\n",
++    "    return 1 / (1 +np.exp(-x))"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "692bc5b2",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "FEATURE_MODEL_PATH = '/workspace/shared_data/models/feature_model'\n",
++    "MODEL_PATH = '/workspace/shared_data/models/model'\n",
++    " \n",
++    "feature_model = tf.keras.models.load_model(FEATURE_MODEL_PATH, custom_objects=custom_objects)\n",
++    "model = tf.keras.models.load_model(MODEL_PATH, custom_objects=custom_objects)"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "2cc9e408",
++   "metadata": {},
++   "source": [
++    "# 5. For Pre-processing (defined in our paper)\n",
++    "- Adjust the parameter and do test."
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "ea95ee50",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "test_seq = iaa.Sequential([\n",
++    "    iaa.GaussianBlur(sigma=(0, 0.7)),\n",
++    "    iaa.Dropout((0.01, 0.15), per_channel=0.5),\n",
++    "    iaa.Affine(\n",
++    "        scale={\"x\": (0.9, 1.1), \"y\": (0.9, 1.1)},\n",
++    "        translate_percent={\"x\": (-0.1, 0.1), \"y\": (-0.1, 0.1)},\n",
++    "        rotate=(-30, 30),\n",
++    "        order=[0, 1],\n",
++    "        cval=1\n",
++    "    )\n",
++    "], random_order=True)"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "b2407391",
++   "metadata": {},
++   "source": [
++    "# 6. Split the 1,200 test set to 3 part (For three clusters)\n",
++    "\n",
++    "## 6-1. Extract the feature vectors"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "f4b69877",
++   "metadata": {},
++   "outputs": [],
++   "source": "# AUTH only needs the final FC weight/bias to project the query feature vector.\n# (Enrollment of result1/2/3 already happened in the enroll notebook -> ctxt1.)\nweight = model.weights[30]\nbias = model.weights[31]\nprint('weight shape:', weight.shape, '| bias shape:', bias.shape)"
++  },
++  {
++   "cell_type": "markdown",
++   "id": "5a258a16",
++   "metadata": {},
++   "source": [
++    "## 6-2 Encrypt the three sets of the feature vectors "
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "9c7bd18e",
++   "metadata": {},
++   "source": [
++    "## TEST"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "97709f37",
++   "metadata": {},
++   "outputs": [],
++   "source": "from time import time\nimport os\nMAX_FINGER_NUM = 512\nTHRESHOLD = 0.99 # Set your threshold\nURL = 'http://main:8090/blindtouch' # main server, reachable by container name on the docker network\n\n# Query an ENROLLED fingerprint so the HE matching is actually exercised.\n# ctxt1 enrolled test_data[:512]; with a single cluster the meaningful scores are\n# the i=0 block -> result_list[0:512], where result_list[k] is the match score for\n# enrolled print k. Override with BT_AUTH_IDX. (idx>=512 would be an un-enrolled\n# print and should always Reject.)\nidx = int(os.environ.get('BT_AUTH_IDX', str(random.randint(0, 511))))\nprint('query idx :', idx)\ntest = test_seq.augment_image(test_data[idx]) # Pre-processing\n\nSTART_TIME = time()\nscaled_x_test = []\n\npredicted_ = feature_model.predict(test.reshape([1,224,224,1]))\npredicted_ = keras.layers.UnitNormalization()(layers.Flatten()(predicted_))\npredicted = np.matmul(predicted_, weight) + bias\npredicted = np.array(predicted.numpy().tolist()[0]* MAX_FINGER_NUM)\n\n\nctxt = encryptor.encrypt(ckks_encoder.encode(predicted, scale))\nctxt.save('temp_ctxt')\nfiles = open('temp_ctxt', 'rb')\nupload = {'target_enc': files}\nresponse = requests.post(URL, files = upload)\n\nwith open('./result_enc', mode='wb') as localfile:\n    localfile.write(response.content)\nFINISH_TIME = time()\nctxt2 = Ciphertext()\nctxt2.load(context, './result_enc')\n\nvec = ckks_encoder.decode(decryptor.decrypt(ctxt2))\nprint('TOTAL TIME (s): ', time()-START_TIME)\nresult_list = []\nfor i in range(3):\n    for j in range(512):\n        result_list.append(sigmoid(vec[j * 16 + i]))\n\n# Single cluster -> meaningful scores live in the i=0 block (first 512 entries).\ncluster0 = result_list[:512]\nmatches = [ii for ii in range(len(result_list)) if result_list[ii] > THRESHOLD]\ntop = sorted(range(512), key=lambda k: cluster0[k], reverse=True)[:5]\nprint('self-match score (enrolled idx %d): %.6f' % (idx, cluster0[idx]))\nprint('max score over enrolled set      : %.6f (idx %d)' % (max(cluster0), int(np.argmax(cluster0))))\nprint('top-5 enrolled scores            :', [(t, round(cluster0[t], 6)) for t in top])\nprint('indices over THRESHOLD %.2f      : %s' % (THRESHOLD, matches))\nprint('====================================')\nprint('RESULT:', 'Authenticated' if matches else 'Rejected')\nprint('====================================')"
++  }
++ ],
++ "metadata": {
++  "kernelspec": {
++   "display_name": "Python 3 (ipykernel)",
++   "language": "python",
++   "name": "python3"
++  },
++  "language_info": {
++   "codemirror_mode": {
++    "name": "ipython",
++    "version": 3
++   },
++   "file_extension": ".py",
++   "mimetype": "text/x-python",
++   "name": "python",
++   "nbconvert_exporter": "python",
++   "pygments_lexer": "ipython3",
++   "version": "3.9.5"
++  }
++ },
++ "nbformat": 4,
++ "nbformat_minor": 5
++}
+\ No newline at end of file
+diff --git a/client/Blind-Touch-Client.ipynb b/client/Blind-Touch-Client.ipynb
+index f3575e3..434e0c2 100644
+--- a/client/Blind-Touch-Client.ipynb
++++ b/client/Blind-Touch-Client.ipynb
+@@ -59,10 +59,10 @@
+    "metadata": {},
+    "outputs": [],
+    "source": [
+-    "PK_PATH = 'keyset/public_key' # 'Define the pbulic key path'\n",
+-    "SK_PATH = 'keyset/secret_key' # 'Define the secret key path'\n",
+-    "GK_PATH = 'keyset/galois_keys' # 'Define the galois key path'\n",
+-    "RL_PATH = 'keyset/relin_key' # 'Define the relinearization key path'"
++    "PK_PATH = '/workspace/shared_data/keys/public.key'\n",
++    "SK_PATH = '/workspace/shared_data/keys/secret.key'  # client-only in a real deployment\n",
++    "GK_PATH = '/workspace/shared_data/keys/galois.key'\n",
++    "RL_PATH = '/workspace/shared_data/keys/relin.key'"
+    ]
+   },
+   {
+@@ -92,14 +92,19 @@
+     "print(f'Number of slots: {slot_count}')\n",
+     " \n",
+     "\n",
+-    "public_key = PublicKey()\n",
+-    "public_key.load(context, PK_PATH)\n",
+-    "secret_key = SecretKey()\n",
+-    "secret_key.load(context, SK_PATH) \n",
+-    "galois_key = GaloisKeys()\n",
+-    "galois_key.load(context, GK_PATH)\n",
+-    "relin_keys = RelinKeys()\n",
+-    "relin_keys.load(context, RL_PATH)\n",
++    "# --- Key generation (ADDED: upstream notebook assumed keys already existed) ---\n",
++    "import os\n",
++    "os.makedirs('/workspace/shared_data/keys', exist_ok=True)\n",
++    "keygen = KeyGenerator(context)\n",
++    "secret_key = keygen.secret_key()\n",
++    "public_key = keygen.create_public_key()\n",
++    "galois_key = keygen.create_galois_keys()\n",
++    "relin_keys = keygen.create_relin_keys()\n",
++    "secret_key.save(SK_PATH)\n",
++    "public_key.save(PK_PATH)\n",
++    "galois_key.save(GK_PATH)\n",
++    "relin_keys.save(RL_PATH)\n",
++    "print('Keys generated and saved to /workspace/shared_data/keys')\n",
+     "\n",
+     "encryptor = Encryptor(context, public_key)\n",
+     "evaluator = Evaluator(context)\n",
+@@ -122,7 +127,7 @@
+    "metadata": {},
+    "outputs": [],
+    "source": [
+-    "TESTSET_PATH = 'The test set of the sokoto dataset from the training'\n",
++    "TESTSET_PATH = '/workspace/shared_data/data/test_data.npy'\n",
+     "test_data = np.load(TESTSET_PATH, allow_pickle=True)\n",
+     "test_data.shape"
+    ]
+@@ -146,6 +151,7 @@
+    },
+    "outputs": [],
+    "source": [
++    "from keras import backend as K\n",
+     "def recall_m(y_true, y_pred):\n",
+     "    true_positives = K.sum(K.round(K.clip(y_true * y_pred, 0, 1)))\n",
+     "    possible_positives = K.sum(K.round(K.clip(y_true, 0, 1)))\n",
+@@ -178,8 +184,8 @@
+    "metadata": {},
+    "outputs": [],
+    "source": [
+-    "FEATURE_MODEL_PATH = 'Feature model path defined in the training'\n",
+-    "MODEL_PATH = 'Model path defined in the training'\n",
++    "FEATURE_MODEL_PATH = '/workspace/shared_data/models/feature_model'\n",
++    "MODEL_PATH = '/workspace/shared_data/models/model'\n",
+     " \n",
+     "feature_model = tf.keras.models.load_model(FEATURE_MODEL_PATH, custom_objects=custom_objects)\n",
+     "model = tf.keras.models.load_model(MODEL_PATH, custom_objects=custom_objects)"
+@@ -274,9 +280,9 @@
+    "metadata": {},
+    "outputs": [],
+    "source": [
+-    "CTXT1_PATH = 'Path of the ctxt1'\n",
+-    "CTXT2_PATH = 'Path of the ctxt2'\n",
+-    "CTXT3_PATH = 'Path of the ctxt3'\n",
++    "CTXT1_PATH = '/workspace/shared_data/ciphertexts/ctxt1'\n",
++    "CTXT2_PATH = '/workspace/shared_data/ciphertexts/ctxt2'\n",
++    "CTXT3_PATH = '/workspace/shared_data/ciphertexts/ctxt3'\n",
+     "\n",
+     "ctxt1.save(CTXT1_PATH)\n",
+     "ctxt2.save(CTXT2_PATH)\n",
+@@ -301,7 +307,7 @@
+     "from time import time\n",
+     "MAX_FINGER_NUM = 512\n",
+     "THRESHOLD = 0.99 # Set your threshold\n",
+-    "URL = 'MAIN_SERVER_IP:MAIN_SERVER_PORT/blindtouch' # The URL of the main server\n",
++    "URL = 'http://main:8090/blindtouch' # main server, reachable by container name on the docker network\n",
+     "\n",
+     "idx = random.randint(0, 1199)\n",
+     "print('randomly chosen idx : ', idx)\n",
+@@ -362,4 +368,4 @@
+  },
+  "nbformat": 4,
+  "nbformat_minor": 5
+-}
++}
+\ No newline at end of file
+diff --git a/client/Blind-Touch-Enroll.ipynb b/client/Blind-Touch-Enroll.ipynb
+new file mode 100644
+index 0000000..dd420ea
+--- /dev/null
++++ b/client/Blind-Touch-Enroll.ipynb
+@@ -0,0 +1,314 @@
++{
++ "cells": [
++  {
++   "cell_type": "markdown",
++   "id": "17575192",
++   "metadata": {},
++   "source": [
++    "# 0. Setup\n",
++    "\n",
++    "Load the modules"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "b32bdb88",
++   "metadata": {
++    "scrolled": true
++   },
++   "outputs": [],
++   "source": [
++    "from seal import *\n",
++    "\n",
++    "import numpy as np\n",
++    "import matplotlib.pyplot as plt\n",
++    "import keras\n",
++    "from keras import layers\n",
++    "from keras.models import Model\n",
++    "from sklearn.utils import shuffle\n",
++    "from sklearn.model_selection import train_test_split\n",
++    "from imgaug import augmenters as iaa\n",
++    "import tensorflow as tf\n",
++    "import random\n",
++    "from sklearn import svm\n",
++    "import requests\n",
++    "import tensorflow\n",
++    "from keras.models import Sequential\n",
++    "import warnings\n",
++    "from sklearn.preprocessing import normalize\n",
++    "warnings.filterwarnings(action='ignore')\n",
++    "\n",
++    "%matplotlib inline"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "b0b3c62b",
++   "metadata": {},
++   "source": [
++    "# 1. Key Generation\n",
++    "- Define the key path\n",
++    "- If there is no generated key pair, use this code to generate key set."
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "c47d591c",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "PK_PATH = '/workspace/shared_data/keys/public.key'\n",
++    "SK_PATH = '/workspace/shared_data/keys/secret.key'  # client-only in a real deployment\n",
++    "GK_PATH = '/workspace/shared_data/keys/galois.key'\n",
++    "RL_PATH = '/workspace/shared_data/keys/relin.key'"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "3a9ec980",
++   "metadata": {},
++   "source": [
++    "# 2. CKKS scheme's parameter setting (In the SEAL-Python)"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "954e0cc6",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "parms = EncryptionParameters(scheme_type.ckks)\n",
++    "poly_modulus_degree = 16384\n",
++    "parms.set_poly_modulus_degree(poly_modulus_degree)\n",
++    "parms.set_coeff_modulus(CoeffModulus.Create(\n",
++    "        poly_modulus_degree, [60, 40, 40, 40, 60]))\n",
++    "scale = 2.0**40\n",
++    "context = SEALContext(parms) \n",
++    "ckks_encoder = CKKSEncoder(context)\n",
++    "slot_count = ckks_encoder.slot_count()\n",
++    "print(f'Number of slots: {slot_count}')\n",
++    " \n",
++    "\n",
++    "# --- Key generation (ADDED: upstream notebook assumed keys already existed) ---\n",
++    "import os\n",
++    "os.makedirs('/workspace/shared_data/keys', exist_ok=True)\n",
++    "keygen = KeyGenerator(context)\n",
++    "secret_key = keygen.secret_key()\n",
++    "public_key = keygen.create_public_key()\n",
++    "galois_key = keygen.create_galois_keys()\n",
++    "relin_keys = keygen.create_relin_keys()\n",
++    "secret_key.save(SK_PATH)\n",
++    "public_key.save(PK_PATH)\n",
++    "galois_key.save(GK_PATH)\n",
++    "relin_keys.save(RL_PATH)\n",
++    "print('Keys generated and saved to /workspace/shared_data/keys')\n",
++    "\n",
++    "encryptor = Encryptor(context, public_key)\n",
++    "evaluator = Evaluator(context)\n",
++    "decryptor = Decryptor(context, secret_key)"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "29800846",
++   "metadata": {},
++   "source": [
++    "# 3. Load dataset\n",
++    "- Load the test dataset which is saved in the training"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "ca688072",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "TESTSET_PATH = '/workspace/shared_data/data/test_data.npy'\n",
++    "test_data = np.load(TESTSET_PATH, allow_pickle=True)\n",
++    "test_data.shape"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "bb40602a",
++   "metadata": {},
++   "source": [
++    "# 4. Load models\n",
++    "\n",
++    "- Load the models which are saved in the training"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "5123eb53",
++   "metadata": {
++    "scrolled": true
++   },
++   "outputs": [],
++   "source": [
++    "from keras import backend as K\n",
++    "def recall_m(y_true, y_pred):\n",
++    "    true_positives = K.sum(K.round(K.clip(y_true * y_pred, 0, 1)))\n",
++    "    possible_positives = K.sum(K.round(K.clip(y_true, 0, 1)))\n",
++    "    recall = true_positives / (possible_positives + K.epsilon())\n",
++    "    return recall\n",
++    "\n",
++    "def precision_m(y_true, y_pred):\n",
++    "    true_positives = K.sum(K.round(K.clip(y_true * y_pred, 0, 1)))\n",
++    "    predicted_positives = K.sum(K.round(K.clip(y_pred, 0, 1)))\n",
++    "    precision = true_positives / (predicted_positives + K.epsilon())\n",
++    "    return precision\n",
++    "\n",
++    "def f1_m(y_true, y_pred):\n",
++    "    precision = precision_m(y_true, y_pred)\n",
++    "    recall = recall_m(y_true, y_pred)\n",
++    "    return 2*((precision*recall)/(precision+recall+K.epsilon()))\n",
++    "\n",
++    "swish = tensorflow.keras.activations.swish\n",
++    "\n",
++    "custom_objects={\"f1_m\": f1_m, \"precision_m\":precision_m, \"recall_m\":recall_m}\n",
++    "\n",
++    "def sigmoid(x):\n",
++    "    return 1 / (1 +np.exp(-x))"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "692bc5b2",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "FEATURE_MODEL_PATH = '/workspace/shared_data/models/feature_model'\n",
++    "MODEL_PATH = '/workspace/shared_data/models/model'\n",
++    " \n",
++    "feature_model = tf.keras.models.load_model(FEATURE_MODEL_PATH, custom_objects=custom_objects)\n",
++    "model = tf.keras.models.load_model(MODEL_PATH, custom_objects=custom_objects)"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "2cc9e408",
++   "metadata": {},
++   "source": [
++    "# 5. For Pre-processing (defined in our paper)\n",
++    "- Adjust the parameter and do test."
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "ea95ee50",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "test_seq = iaa.Sequential([\n",
++    "    iaa.GaussianBlur(sigma=(0, 0.7)),\n",
++    "    iaa.Dropout((0.01, 0.15), per_channel=0.5),\n",
++    "    iaa.Affine(\n",
++    "        scale={\"x\": (0.9, 1.1), \"y\": (0.9, 1.1)},\n",
++    "        translate_percent={\"x\": (-0.1, 0.1), \"y\": (-0.1, 0.1)},\n",
++    "        rotate=(-30, 30),\n",
++    "        order=[0, 1],\n",
++    "        cval=1\n",
++    "    )\n",
++    "], random_order=True)"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "b2407391",
++   "metadata": {},
++   "source": [
++    "# 6. Split the 1,200 test set to 3 part (For three clusters)\n",
++    "\n",
++    "## 6-1. Extract the feature vectors"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "f4b69877",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "weight = model.weights[30]\n",
++    "bias = model.weights[31]\n",
++    "\n",
++    "result1 = feature_model.predict(test_data[:512])\n",
++    "result1 = keras.layers.UnitNormalization()(layers.Flatten()(result1))\n",
++    "result1 = np.matmul(result1, weight)\n",
++    "\n",
++    "result2 = feature_model.predict(test_data[512:1024])\n",
++    "result2 = keras.layers.UnitNormalization()(layers.Flatten()(result2))\n",
++    "result2 = np.matmul(result2, weight)\n",
++    "\n",
++    "result3 = feature_model.predict(test_data[1024:])\n",
++    "result3 = keras.layers.UnitNormalization()(layers.Flatten()(result3))\n",
++    "result3 = np.matmul(result3, weight)"
++   ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "5a258a16",
++   "metadata": {},
++   "source": [
++    "## 6-2 Encrypt the three sets of the feature vectors "
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "b4544cac",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "ctxt1 = encryptor.encrypt(ckks_encoder.encode(result1.flatten(), scale))\n",
++    "ctxt2 = encryptor.encrypt(ckks_encoder.encode(result2.flatten(), scale))\n",
++    "ctxt3 = encryptor.encrypt(ckks_encoder.encode(result3.flatten(), scale))"
++   ]
++  },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "09b3b252",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "CTXT1_PATH = '/workspace/shared_data/ciphertexts/ctxt1'\n",
++    "CTXT2_PATH = '/workspace/shared_data/ciphertexts/ctxt2'\n",
++    "CTXT3_PATH = '/workspace/shared_data/ciphertexts/ctxt3'\n",
++    "\n",
++    "ctxt1.save(CTXT1_PATH)\n",
++    "ctxt2.save(CTXT2_PATH)\n",
++    "ctxt3.save(CTXT3_PATH)"
++   ]
++  }
++ ],
++ "metadata": {
++  "kernelspec": {
++   "display_name": "Python 3 (ipykernel)",
++   "language": "python",
++   "name": "python3"
++  },
++  "language_info": {
++   "codemirror_mode": {
++    "name": "ipython",
++    "version": 3
++   },
++   "file_extension": ".py",
++   "mimetype": "text/x-python",
++   "name": "python",
++   "nbconvert_exporter": "python",
++   "pygments_lexer": "ipython3",
++   "version": "3.9.5"
++  }
++ },
++ "nbformat": 4,
++ "nbformat_minor": 5
++}
+\ No newline at end of file
+diff --git a/server/cluster1/conf.py b/server/cluster1/conf.py
+index 889f1b9..9f3c05c 100644
+--- a/server/cluster1/conf.py
++++ b/server/cluster1/conf.py
+@@ -1,17 +1,19 @@
+ import tensorflow
+ from keras import backend as K
+ 
+-SHARE_PATH = 'Path of the stored ciphertext from the main server \
+-             (The client\'s encrypted feature vector is given to the Main server, then the main server stored it in this path.)'
+-CLUSTERING_1 = 'Path of the cluster1 to save the result which is also used in the Main server'
+-
+-SAVED_CTXT1 = 'Path of the ctxt1 from the client'
+-
+-PK_PATH = 'Path of the public key from the client'
+-GK_PATH = 'Path of the galois key from the client'
+-RL_PATH = 'Path of the relinearlization key from the client'
+-FEATURE_MODEL_PATH = 'Path of the feature model from the training'
+-MODEL_PATH = 'Path of the model  from the training'
++# Query ciphertext the main server saved (the client's encrypted feature vector).
++SHARE_PATH = '/workspace/shared_data/ciphertexts/target_enc'
++# Where this cluster writes its encrypted partial result (main reads it back).
++CLUSTERING_1 = '/workspace/shared_data/results/clustering_1'
++
++# Registered/enrolled ciphertext for this cluster, produced by the client.
++SAVED_CTXT1 = '/workspace/shared_data/ciphertexts/ctxt1'
++
++PK_PATH = '/workspace/shared_data/keys/public.key'
++GK_PATH = '/workspace/shared_data/keys/galois.key'
++RL_PATH = '/workspace/shared_data/keys/relin.key'
++FEATURE_MODEL_PATH = '/workspace/shared_data/models/feature_model'
++MODEL_PATH = '/workspace/shared_data/models/model'
+ 
+ CLUSTER_NUM = 1 
+ 
+diff --git a/server/main/app.py b/server/main/app.py
+index 4383027..b7eaab5 100644
+--- a/server/main/app.py
++++ b/server/main/app.py
+@@ -3,8 +3,9 @@ from service import start_clustering
+ import time
+ 
+ app = Flask(__name__)
+-SHARE_PATH = 'Path of the stored ciphertext from the main server \
+-             (The client\'s encrypted feature vector is given to the Main server, then the main server stored it in this path.)'
++# Where the main server stores the client's encrypted query feature vector.
++# The cluster reads this same path off the shared volume.
++SHARE_PATH = '/workspace/shared_data/ciphertexts/target_enc'
+ 
+ @app.route("/blindtouch", methods = ['POST'])
+ def auth_api():
+diff --git a/server/main/service.py b/server/main/service.py
+index 390a70a..30e28b4 100644
+--- a/server/main/service.py
++++ b/server/main/service.py
+@@ -3,15 +3,12 @@ from seal import *
+ import asyncio
+ import aiohttp
+ 
+-SHARE_PATH = 'Path of the stored ciphertext from the main server \
+-             (The client\'s encrypted feature vector is given to the Main server, then the main server stored it in this path.)'
+-CLUSTERING_1 = 'Path of the cluster1 to save the result which is also used in the Main server'
+-CLUSTERING_2 = 'Path of the cluster2 to save the result which is also used in the Main server'
+-CLUSTERING_3 = 'Path of the cluster3 to save the result which is also used in the Main server'
++SHARE_PATH = '/workspace/shared_data/ciphertexts/target_enc'
++CLUSTERING_1 = '/workspace/shared_data/results/clustering_1'
+ 
+-RESULT = 'Path of the stored compressed result'
+-PK_PATH = 'Path of the public key from the client'
+-GK_PATH = 'Path of the galois key from the client'
++RESULT = '/workspace/shared_data/results/compressed'
++PK_PATH = '/workspace/shared_data/keys/public.key'
++GK_PATH = '/workspace/shared_data/keys/galois.key'
+ 
+ parms = EncryptionParameters(scheme_type.ckks)
+ poly_modulus_degree = 16384
+@@ -44,7 +41,9 @@ async def fetch_all(urls):
+             tasks.append(task)
+         responses = await asyncio.gather(*tasks)   
+ 
+-urls = ['Cluseter1_IP:Cluseter1_Port/blindtouch', 'Cluseter2_IP:Cluseter1_Port/blindtouch', 'Cluseter3_IP:Cluseter3_Port/blindtouch']
++# 3-container demo: only cluster1 exists. The original paper fans out to 3
++# clusters here and compresses their partial results with add_many.
++urls = ['http://cluster1:8090/blindtouch']
+ 
+ 
+ 
+@@ -52,14 +51,11 @@ def start_clustering():
+     print('start')
+     responses = asyncio.run(fetch_all(urls))
+     print(responses)
++    # Single cluster: its partial result IS the compressed result. (With 3
++    # clusters this would be evaluator.add_many([ctxt1, ctxt2, ctxt3]).)
+     ctxt1 = Ciphertext()
+     ctxt1.load(context, CLUSTERING_1)
+-    ctxt2 = Ciphertext()
+-    ctxt2.load(context, CLUSTERING_2)
+-    ctxt3 = Ciphertext()
+-    ctxt3.load(context, CLUSTERING_3)
+- 
+ 
+-    result = evaluator.add_many([ctxt1,ctxt2,ctxt3])
++    result = ctxt1
+     result.save(RESULT)
+     return RESULT
+diff --git a/training/Blind-Touch-Training-SampleNotebook(SOKOTO).ipynb b/training/Blind-Touch-Training-SampleNotebook(SOKOTO).ipynb
+index 67e4e2b..8d20dbd 100644
+--- a/training/Blind-Touch-Training-SampleNotebook(SOKOTO).ipynb
++++ b/training/Blind-Touch-Training-SampleNotebook(SOKOTO).ipynb
+@@ -106,7 +106,7 @@
+    },
+    "outputs": [],
+    "source": [
+-    "SOKOTO_DATA_PATH = 'Define the stored data path'\n",
++    "SOKOTO_DATA_PATH = '/workspace/shared_data/data/sokoto_real_224.npy'\n",
+     "DATA_SIZE = 6000\n",
+     "x_real = np.load(SOKOTO_DATA_PATH)  / 255.\n",
+     "y_real = np.zeros(DATA_SIZE, dtype=int)\n",
+@@ -340,9 +340,7 @@
+     "scrolled": true
+    },
+    "outputs": [],
+-   "source": [
+-    "history = model.fit(train_gen, epochs=150, validation_data=val_gen)"
+-   ]
++   "source": "import os, time\nimport tensorflow as tf\n\nEPOCHS = int(os.environ.get('BT_EPOCHS', '150'))  # upstream recommendation = 150.\n# CPU-only run: cap by wall-clock so the pipeline finishes within the user's window.\n# Train as many of the 150 epochs as fit in BT_TRAIN_SECONDS, then stop cleanly and save.\nTRAIN_BUDGET_S = int(os.environ.get('BT_TRAIN_SECONDS', str(6*3600)))  # default 6h\nPROGRESS_LOG = '/workspace/shared_data/train_progress.log'\n\nclass TimeBudget(tf.keras.callbacks.Callback):\n    def __init__(self, max_seconds):\n        super().__init__()\n        self.max_seconds = max_seconds\n        self.t0 = None\n        self.epoch_times = []\n    def _log(self, msg):\n        print(msg, flush=True)\n        with open(PROGRESS_LOG, 'a') as f:\n            f.write(msg + '\\n')\n    def on_train_begin(self, logs=None):\n        self.t0 = time.time()\n        self._log(f'[TimeBudget] train start | EPOCHS={EPOCHS} | budget={self.max_seconds/3600:.2f}h')\n    def on_epoch_begin(self, epoch, logs=None):\n        self._ep_start = time.time()\n    def on_epoch_end(self, epoch, logs=None):\n        dt = time.time() - self._ep_start\n        self.epoch_times.append(dt)\n        elapsed = time.time() - self.t0\n        avg = sum(self.epoch_times)/len(self.epoch_times)\n        logs = logs or {}\n        self._log(f'[TimeBudget] epoch {epoch+1}/{EPOCHS} in {dt:.1f}s | elapsed {elapsed/60:.1f}min '\n                  f'| avg {avg:.1f}s/ep | loss={logs.get(\"loss\",float(\"nan\")):.4f} '\n                  f'val_loss={logs.get(\"val_loss\",float(\"nan\")):.4f} val_acc={logs.get(\"val_acc\",float(\"nan\")):.4f}')\n        if elapsed + avg > self.max_seconds:\n            self._log(f'[TimeBudget] stopping after {epoch+1} epochs (next would exceed budget).')\n            self.model.stop_training = True\n\nprint(f'Training: EPOCHS={EPOCHS}, wall-clock budget={TRAIN_BUDGET_S/3600:.2f}h', flush=True)\nhistory = model.fit(train_gen, epochs=EPOCHS, validation_data=val_gen,\n                    callbacks=[TimeBudget(TRAIN_BUDGET_S)])\nprint('FINISHED training. Epochs actually run:', len(history.history.get('loss', [])), flush=True)"
+   },
+   {
+    "cell_type": "markdown",
+@@ -358,8 +356,10 @@
+    "metadata": {},
+    "outputs": [],
+    "source": [
+-    "FEATURE_MODEL_PATH = 'Define the path to store the weigths of the feature model'\n",
+-    "MODEL_PATH = 'Define the path to store the weigths of the model'\n",
++    "import os\n",
++    "os.makedirs('/workspace/shared_data/models', exist_ok=True)\n",
++    "FEATURE_MODEL_PATH = '/workspace/shared_data/models/feature_model'\n",
++    "MODEL_PATH = '/workspace/shared_data/models/model'\n",
+     "\n",
+     "feature_model.save(FEATURE_MODEL_PATH)\n",
+     "model.save(MODEL_PATH)"
+@@ -371,7 +371,9 @@
+    "metadata": {},
+    "outputs": [],
+    "source": [
+-    "TESTSET_PATH = 'Define the path to store the testset'\n",
++    "import os\n",
++    "os.makedirs('/workspace/shared_data/data', exist_ok=True)\n",
++    "TESTSET_PATH = '/workspace/shared_data/data/test_data.npy'\n",
+     "np.save(TESTSET_PATH, x_test)"
+    ]
+   }
+@@ -402,4 +404,4 @@
+  },
+  "nbformat": 4,
+  "nbformat_minor": 4
+-}
++}
+\ No newline at end of file
+diff --git a/training/preprocess_sokoto.py b/training/preprocess_sokoto.py
+new file mode 100644
+index 0000000..902a50c
+--- /dev/null
++++ b/training/preprocess_sokoto.py
+@@ -0,0 +1,57 @@
++#!/usr/bin/env python3
++"""
++Preprocess the SOCOFing 'Real' fingerprint images into the .npy array the
++training notebook expects.
++
++This step is NOT in the upstream repo or the implementation guide, but the
++training notebook does `np.load(SOKOTO_DATA_PATH) / 255.` on a preprocessed
++array - Kaggle only gives you raw .BMP files, so something has to build it.
++
++Run this INSIDE the client container (it has opencv + numpy), after the
++SOCOFing dataset is mounted at /workspace/dataset:
++
++    docker exec -it blindtouch-client python3 /workspace/training/preprocess_sokoto.py
++
++Input : /workspace/dataset/SOCOFing/Real/*.BMP   (6000 images, 96x103, grayscale)
++Output: /workspace/shared_data/data/sokoto_real_224.npy  (uint8, shape (6000,224,224,1))
++        The training notebook divides by 255. itself.
++"""
++import os
++import sys
++import glob
++import numpy as np
++import cv2
++
++IN_DIR  = '/workspace/dataset/SOCOFing/Real'
++OUT     = '/workspace/shared_data/data/sokoto_real_224.npy'
++SIZE    = 224
++
++def main():
++    if not os.path.isdir(IN_DIR):
++        sys.exit(f"ERROR: {IN_DIR} not found. Is the SOCOFing dataset unzipped under ./dataset "
++                 f"and mounted? Expected ./dataset/SOCOFing/Real/ on the host.")
++
++    files = sorted(glob.glob(os.path.join(IN_DIR, '*.BMP')) +
++                   glob.glob(os.path.join(IN_DIR, '*.bmp')))
++    if not files:
++        sys.exit(f"ERROR: no .BMP files in {IN_DIR}")
++    print(f"Found {len(files)} images")
++
++    imgs = np.empty((len(files), SIZE, SIZE, 1), dtype=np.uint8)
++    for i, f in enumerate(files):
++        g = cv2.imread(f, cv2.IMREAD_GRAYSCALE)
++        if g is None:
++            sys.exit(f"ERROR: failed to read {f}")
++        g = cv2.resize(g, (SIZE, SIZE), interpolation=cv2.INTER_AREA)
++        imgs[i, :, :, 0] = g
++        if (i + 1) % 1000 == 0:
++            print(f"  {i+1}/{len(files)}")
++
++    os.makedirs(os.path.dirname(OUT), exist_ok=True)
++    np.save(OUT, imgs)
++    print(f"Saved {imgs.shape} {imgs.dtype} -> {OUT}")
++    print("NOTE: the training notebook assigns one identity per image (y_real[i]=i), "
++          "so it expects exactly 6000 images for the default config.")
++
++if __name__ == '__main__':
++    main()

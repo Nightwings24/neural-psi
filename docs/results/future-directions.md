@@ -1,5 +1,8 @@
 # Neural-PSI - future directions to try
 
+> **Note:** this is a working record. Some figures here were corrected for the camera-ready paper
+> (−45% → −36% communication, 1,550× → 1,522×, fusion FRR). See [ERRATA.md](ERRATA.md).
+
 Follow-ups grounded in what this session measured (see `improvement-findings.md`).
 Each item: the idea, the hypothesis, why our results motivate it, effort, and the honest
 expected outcome / risk. Tags: **[cheap]** hours, **[medium]** a day, **[hard]** multi-day or

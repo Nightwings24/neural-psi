@@ -1,7 +1,7 @@
 # Pipeline source
 
 Library modules plus the numbered experiment scripts, in the order they were run.
-Every script writes to `src/data/` (git-ignored) and expects to be run from this directory.
+Every script writes to `src/data/` (large outputs are git-ignored) and expects to be run from this directory.
 
 ## Library modules
 
@@ -28,8 +28,41 @@ Every script writes to `src/data/` (git-ignored) and expects to be run from this
 | `10_dim_ablation.py` | EER vs code length (64 / 128 / 256). |
 | **`11_operating_point.py`** | **The operating-point frontier** - measures the real impostor Hamming distribution, computes FAR/FRR exactly over a 6,848-point (w, t, θ) sweep, finds the irreducible collision floor, and measures multi-finger fusion. Writes 3 figures. |
 | **`12_code_analysis.py`** | **What the code contains** - bit balance, inter-bit dependence, empirical q̂(H) vs the hypergeometric model, ITQ at a matched bit budget, and EER with identity-level bootstrap CIs across all three alteration levels. |
-| `13_cnn_figures.py` | Renders the stage-by-stage CNN figures used by the pipeline walkthrough. |
+| `13_cnn_figures.py` | Renders the stage-by-stage CNN figures (`docs/figures/0*_*.png`) used by [`docs/cnn-explainer.md`](../docs/cnn-explainer.md). |
 | `run_flpsi_match.py` / `benchmark_timing.py` / `show_pipeline.py` | Match verification, timing, and a step-by-step pipeline walkthrough. |
+
+### Round 1: metric-aware bridge (training-free)
+
+| Script | Purpose |
+|---|---|
+| `14_dim_sweep_eval.py` | Embedding-dimension sweep plus the metric-aware (Euclidean) bridge, in one pass. |
+| `15_realcrypto_thermo.py` | Real-crypto validation of the ortho-thermometer code against Super-Bit through the flash-psi binary. |
+| `16_bridge_operating_point.py` / `17_bridge_fusion.py` | Exact FAR/FRR operating points and multi-finger fusion, Super-Bit vs ortho-thermometer. |
+| `21_bridge_ci.py` | Identity-level bootstrap 95% CI for the EER comparison. |
+| `22_fragile_bits.py` | Diagnostic: effective bits, impostor σ, and bit reliability of the 128-bit code. |
+
+### Round 2: quantization-aware feature head (learned)
+
+| Script | Purpose |
+|---|---|
+| `23_qat_head.py` / `24_qat_e2e.py` | Learned 128-bit head on the 16-D embedding, and end-to-end co-training (both capped by the bottleneck). |
+| **`28_qat_featurehead.py`** | **The feature head**: balanced, decorrelated 128-bit code trained on the frozen CNN's 25,088-D conv features. |
+| `25_qat_downstream.py` / `26_qat_fusion.py` / `27_qat_realcrypto.py` | Communication at matched operating points, fusion, and real-crypto validation of a learned code. |
+| `29_qat_ladder.py` | Accuracy ladder (Altered Easy/Medium/Hard) on held-out identities. |
+| `37_ablation_l2h.py` | Ablation on the same conv features: trained head vs ITQ vs ortho-thermometer vs PCA-sign. |
+
+### Generality (other corpora)
+
+| Script | Purpose |
+|---|---|
+| `18_extract_polyu.py` / `35_extract_polyu_2sess.py` / `36_extract_polyu_seg.py` | PolyU array extraction (cross-sensor, both sessions, with CLAHE + ROI preprocessing). |
+| `19_polyu_crosssensor.py` / `20_polyu_train.py` / `33_polyu_samesensor_train.py` / `34_polyu_allpairs.py` | PolyU zero-shot, cross-sensor and same-sensor training, and the Blind-Touch all-pairs protocol. |
+| `30_polyu_featurehead.py` / `38_ablation_generality.py` | Feature head and the ablation arms on PolyU. |
+| `31_fvc_finetune.py` / `32_deepprint_generality.py` | FVC2002 fine-tune, and a pretrained DeepPrint backbone. |
+| `39_readme_figure.py` | The impostor-distribution figure in the top-level README. |
+
+PolyU and FVC2002 are not redistributable. Point the scripts at your copies with
+`POLYU_DIR=/path/to/Cross_Fingerprint_Images_Database` and `FVC2002_DIR=/path/to/FVC2002/Dbs`. Script 32 also needs a DeepPrint checkout at `FLX_REPO` (default `../flx_repo`).
 
 ## Typical run order
 

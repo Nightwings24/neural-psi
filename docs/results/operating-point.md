@@ -1,8 +1,11 @@
 # The operating point, measured against the real code distribution
 
+> **Note:** this is a working record. Some figures here were corrected for the camera-ready paper
+> (−45% → −36% communication, 1,550× → 1,522×, fusion FRR). See [ERRATA.md](ERRATA.md).
+
 Reproduce with `python 11_operating_point.py`. Raw output: `operating-point.json`, the
 Hamming histograms in `operating-point-histograms.npz`, the full 6,848-row parameter sweep
-in `operating-point-grid.csv.gz`, and figures in `paper/figures/`.
+in `operating-point-grid.csv.gz`, and figures in `docs/figures/`.
 
 ## Setup
 
