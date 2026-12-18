@@ -1,10 +1,10 @@
 # Distribution-Matched Codes for Fuzzy-PSI Fingerprint Authentication
 
-[![Paper](https://img.shields.io/badge/paper-SPACE%202026-1f6feb)](paper/paper.pdf)
+[![Paper](https://img.shields.io/badge/paper-SPACE%202026-1f6feb)](#citation)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](requirements.txt)
 
-Code, data and results for our SPACE 2026 paper. **Read the paper:** [`paper/paper.pdf`](paper/paper.pdf)
+Code, data and results for our SPACE 2026 paper (Springer LNCS, to appear). See [Citation](#citation).
 
 This repository builds privacy-preserving fingerprint authentication without homomorphic encryption.
 The client turns a fingerprint into a 128-bit code. The server holds one 16-byte code per enrolled
@@ -120,7 +120,6 @@ Real-cryptography runs (`09`, `15`, `27`) need the `fingerprint` binary. To buil
 
 | Path | Contents |
 |---|---|
-| [`paper/`](paper/) | Camera-ready LaTeX source and PDF |
 | [`src/`](src/README.md) | Library modules (`model.py`, `quantizer.py`, `flpsi_match.py`) and the numbered experiments `01`-`39` |
 | [`docs/results/`](docs/results/) | Every measured number as JSON/Markdown, written by the scripts. Start with [`RESULTS-SUMMARY.md`](docs/results/RESULTS-SUMMARY.md) |
 | [`docs/`](docs/) | Explainers: [quantisation bridge](docs/quantization-bridge.md), [CNN](docs/cnn-explainer.md), [validation](docs/validation-and-evaluation.md), [architecture diagram](docs/architecture.html) |

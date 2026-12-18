@@ -3,7 +3,7 @@
 The Markdown files in this folder are working records, written as the experiments ran
 (September to November 2026). Before the camera-ready, we fact-checked the paper by rerunning the
 code. That check corrected the figures below. **Where a log disagrees with the paper, the paper
-([`paper/paper.pdf`](../../paper/paper.pdf)) is authoritative.** The JSON result files are raw
+(SPACE 2026, see the [citation](../../README.md#citation)) is authoritative.** The JSON result files are raw
 script outputs and are unaffected.
 
 | Claim in the logs | Corrected figure (paper) | Why it changed |
