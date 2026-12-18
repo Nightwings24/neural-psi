@@ -165,10 +165,10 @@ queries). Adopt the probe×gallery definition as canonical.
 Round-1 (§2) improved the *bridge* but kept a training-free, fixed map. Round 2 asks: can we
 learn the 128-bit code, and where does the code lose information? A diagnostic and a
 learned-head experiment answer both. All numbers held-out SOCOFing (1200 ids), identity
-bootstrap 95% CI. Provenance: `[MEASURED: <script> @ cdc9a9e]`.
+bootstrap 95% CI. Provenance: `[MEASURED: <script> @ e3849d8]`.
 
 ### 7.1 Diagnosis - the code is near the *embedding-dimension* ceiling, not wasting prunable bits
-`[MEASURED: 22_fragile_bits.py @ cdc9a9e]` The ortho-thermometer 128-bit code (EER 0.87%,
+`[MEASURED: 22_fragile_bits.py @ e3849d8]` The ortho-thermometer 128-bit code (EER 0.87%,
 impostor σ 14.60) has only **~14-18 effective independent bits** (Daugman N=17.9;
 correlation-eigenspectrum participation-ratio 13.6) - because a 128-bit code built from the
 **16-D** embedding is a rank-16 map: at most ~16 bits can be independent, so σ cannot approach
@@ -178,7 +178,7 @@ not removable - the fix must change how bits are generated, and/or use a richer 
 
 ### 7.2 The lever - the 16-D bottleneck discards half the signal
 The frozen CNN's **25088-D conv features** (unit-normalised) have float Euclidean
-**EER 0.164%** - half the 16-D embedding's 0.33% `[MEASURED @ cdc9a9e]`. The Blind-Touch 16-D
+**EER 0.164%** - half the 16-D embedding's 0.33% `[MEASURED @ e3849d8]`. The Blind-Touch 16-D
 fc bottleneck throws away discriminative signal a 128-bit code could carry.
 
 ### 7.3 Result - a quantization-aware head on the conv features
@@ -187,7 +187,7 @@ dims capture 99.9% variance) with a straight-through-sign objective = genuine-cl
 bit-balance + **bit-decorrelation** (the σ lever) + binarisation. Warm-started from a 128-
 projection ortho-thermometer on the PCA features; **trained on a disjoint identity split,
 epoch selected on a held-out validation split (no test peeking), reported on the untouched
-test set** `[MEASURED: 28_qat_featurehead.py @ cdc9a9e]`:
+test set** `[MEASURED: 28_qat_featurehead.py @ e3849d8]`:
 
 | code | EER (test, 95% CI) | impostor σ | imp mean | H=0 |
 |---|---|---|---|---|
@@ -205,7 +205,7 @@ public map of §2; and SOCOFing remains optimistic (§4) so absolute numbers are
 the ~5× *relative* gain is on the same corpus/CNN/backend as every prior number.
 
 Across the full **Altered difficulty ladder** (held-out test, gallery = enrolled real print)
-`[MEASURED: 29_qat_ladder.py @ cdc9a9e]` the advantage holds at every level, all CIs
+`[MEASURED: 29_qat_ladder.py @ e3849d8]` the advantage holds at every level, all CIs
 non-overlapping and impostor σ steady ~6.7 (vs the baseline's ~14.4):
 
 | difficulty | ortho-thermometer EER | feature-head QAT EER |
@@ -217,7 +217,7 @@ non-overlapping and impostor σ steady ~6.7 (vs the baseline's ~14.4):
 ### 7.4 The comms win is the *same* lever (cross-layer)
 Because the feature-head code has a tight, balanced impostor distribution, it reaches a matched
 operating point with a far cheaper crypto config. Cheapest `(w,t,T)` for TAR≥95%, per-record
-FAR≤1e-2 `[MEASURED: 25_qat_downstream.py + real `simulation` binary @ cdc9a9e]`:
+FAR≤1e-2 `[MEASURED: 25_qat_downstream.py + real `simulation` binary @ e3849d8]`:
 
 | code | cheapest (w, t, T) | communication @ N=5000 |
 |---|---|---|
@@ -226,21 +226,21 @@ FAR≤1e-2 `[MEASURED: 25_qat_downstream.py + real `simulation` binary @ cdc9a9e
 
 **Real-crypto validated** through the actual flash-psi `fingerprint` binary at (w=6, t=3, T=18):
 real TAR 96.7%, real FAR 5.65e-3 (predicted 7.19e-3), ~84 ms/query
-`[MEASURED: 27_qat_realcrypto.py @ cdc9a9e]`. So one learned code delivers **both** a large
+`[MEASURED: 27_qat_realcrypto.py @ e3849d8]`. So one learned code delivers **both** a large
 accuracy gain **and** ~45% less communication - the two priorities from a single change.
 
 ### 7.5 Fusion & the genuine/σ tradeoff (honest, mixed)
 The feature code trades a higher *genuine* Hamming (~17 vs the 16-D embedding's ~7) for its
 tight impostor tail; the FLPSI subsample-fusion accept model rewards *low* genuine Hamming, so
 multi-finger fusion is **variant-dependent, not a robust win** `[MEASURED: 26_qat_fusion.py @
-cdc9a9e]`: a `lam_gen`-tuned variant (genuine Hamming 9.6, σ 11.2, EER 0.19%) reaches **3-of-3
+e3849d8]`: a `lam_gen`-tuned variant (genuine Hamming 9.6, σ 11.2, EER 0.19%) reaches **3-of-3
 FRR 0.0%** at a secure query-FAR@5000 ≤ 1e-2 point (vs ortho 0.5%) but its 2-of-3 is worse
 (12.1% vs 5.2%); the σ-optimal variant is roughly neutral at 2-of-3 (4.3% vs 5.2%). Net: the
 single-finger EER and comms wins are robust; fusion is a tunable tradeoff, not a clean win.
 
 ### 7.6 Generality across corpora - the win is gap-dependent; the σ/comms benefit is universal
 Tested on two further **real** corpora `[MEASURED: 30_polyu_featurehead.py, 31_fvc_finetune.py @
-cdc9a9e]`. PolyU uses the PolyU-trained CNN; FVC2002 (SOCOFing CNN does not transfer, float
+e3849d8]`. PolyU uses the PolyU-trained CNN; FVC2002 (SOCOFing CNN does not transfer, float
 22-38%) uses a CNN fine-tuned on pooled FVC train fingers. Finger-disjoint, gallery=1/probe=rest.
 
 | corpus (extractor) | float conv / 16-D | ortho-thermo EER | feature-head EER | σ (ortho→feat) |
@@ -269,7 +269,7 @@ Two honest conclusions:
 
 Attempting to *manufacture* a gap on the real corpora with a **strong pretrained backbone**
 (DeepPrint, Rohwedder reimpl, TexMinu 256+256-D, trained on 8000 fingers) did **not** work
-`[MEASURED: 32_deepprint_generality.py @ cdc9a9e]`: off-the-shelf DeepPrint float EER is 24% on
+`[MEASURED: 32_deepprint_generality.py @ e3849d8]`: off-the-shelf DeepPrint float EER is 24% on
 PolyU and 32-43% on FVC2002 - *worse* than the small corpus-trained CNNs - because it does not
 transfer across sensors/corpora (and the publicly available checkpoint is the non-aligned
 variant). So there is no quantization gap to exploit on the real corpora regardless of backbone;
@@ -278,7 +278,7 @@ the cross-corpus domain gap in fingerprint recognition is the binding constraint
 **PolyU same-sensor retry (matching Blind-Touch's protocol).** Blind-Touch reports 2.5% EER on
 contactless-2D PolyU with a per-dataset-tuned CNN (150 epochs, 296 train / 200 test subjects,
 all-pairs eval). We tuned a same-sensor PolyU extractor to match `[MEASURED:
-33_polyu_samesensor_train.py, 34_polyu_allpairs.py @ cdc9a9e]`: 150 epochs, all-pairs float EER
+33_polyu_samesensor_train.py, 34_polyu_allpairs.py @ e3849d8]`: 150 epochs, all-pairs float EER
 reached **11.6%** (16-D) - better than our 60-epoch run (~17%) but still ~5× their 2.5%. The
 residual gap is data we do not have (their 296 train subjects need PolyU session-2's 160
 subjects; our copy has only session-1's 336, giving a 219-finger train split) plus their exact
@@ -291,7 +291,7 @@ method under the data we hold.
 **Full-protocol reproduction attempt (both sessions, 496 subjects).** Adding PolyU session-2
 (160 subjects) to match Blind-Touch exactly - 296 train / 200 test, 150 epochs, all-pairs eval
 (exactly their 3,000 genuine / 19,900 impostor pairs) `[MEASURED: 35_extract_polyu_2sess.py,
-33, 34 @ cdc9a9e]` - still gives **10.87% 16-D float EER, ~4× their 2.5%** (session-2 barely
+33, 34 @ e3849d8]` - still gives **10.87% 16-D float EER, ~4× their 2.5%** (session-2 barely
 helped: 11.6% → 10.87%, so it is not a data-quantity gap). Data, epochs and eval protocol are
 now matched; the residual gap is their preprocessing (ROI segmentation/enhancement) or
 architecture detail, not reproducible from the paper. Feature-head still loses on this corpus
@@ -301,7 +301,7 @@ corpus; PolyU under our reproduction is not one.
 
 A preprocessing attempt (CLAHE contrast enhancement + variance-based ROI segmentation +
 aspect-preserving resize, `src/36_extract_polyu_seg.py`, retrained 150 ep) made the float EER
-**worse**, 10.87% → 15.07% `[MEASURED @ cdc9a9e]` - naive enhancement amplifies fingerphoto
+**worse**, 10.87% → 15.07% `[MEASURED @ e3849d8]` - naive enhancement amplifies fingerphoto
 noise and inconsistent ROI crops misalign a finger's samples. The gap to Blind-Touch's 2.5% is
 therefore attributable to their full **Lin & Kumar RTPS ridge alignment/unwarping** pipeline
 (TIP 2018), a substantial ML/CV preprocessing effort orthogonal to this work's crypto/quantizer
